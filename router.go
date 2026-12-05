@@ -100,8 +100,14 @@ func (a authImplementation) getRoute(route string) func(w http.ResponseWriter, r
 		PathLogin:           a.pageLogin,
 		PathLoginCodeVerify: a.pageLoginCodeVerify,
 		PathLogout:          a.pageLogout,
-		PathPasswordReset:   a.pagePasswordReset,
-		PathPasswordRestore: a.pagePasswordRestore,
+	}
+
+	// Password restore/reset is host-optional: when the flow is
+	// disabled (no mail transport) neither the pages nor the API
+	// endpoints are served.
+	if !a.disablePasswordRestore {
+		routes[PathPasswordReset] = a.pagePasswordReset
+		routes[PathPasswordRestore] = a.pagePasswordRestore
 	}
 
 	for path, handler := range a.buildAPIRoutes(csrfCfg) {
@@ -131,8 +137,22 @@ func (a authImplementation) buildAPIRoutes(csrfCfg middlewares.CSRFConfig) map[s
 	}{
 		{PathApiLogin, EndpointLogin, a.apiLogin, true},
 		{PathApiLoginCodeVerify, EndpointLoginCodeVerify, a.apiLoginCodeVerify, false},
-		{PathApiResetPassword, EndpointPasswordReset, a.apiPasswordReset, true},
-		{PathApiRestorePassword, EndpointPasswordRestore, a.apiPasswordRestore, false},
+	}
+
+	if !a.disablePasswordRestore {
+		apiRoutes = append(apiRoutes,
+			struct {
+				path     string
+				endpoint string
+				handler  func(http.ResponseWriter, *http.Request)
+				useCSRF  bool
+			}{PathApiResetPassword, EndpointPasswordReset, a.apiPasswordReset, true},
+			struct {
+				path     string
+				endpoint string
+				handler  func(http.ResponseWriter, *http.Request)
+				useCSRF  bool
+			}{PathApiRestorePassword, EndpointPasswordRestore, a.apiPasswordRestore, false})
 	}
 
 	if a.enableRegistration {

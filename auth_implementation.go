@@ -56,6 +56,7 @@ type authImplementation struct {
 
 	// ===== START: username(email) and password options
 	enableVerification               bool
+	disablePasswordRestore           bool
 	funcEmailTemplatePasswordRestore func(ctx context.Context, userID string, passwordRestoreLink string, options types.UserAuthOptions) string // optional
 	funcEmailTemplateRegisterCode    func(ctx context.Context, email string, registerLink string, options types.UserAuthOptions) string         // optional
 	funcEmailSend                    func(ctx context.Context, userID string, emailSubject string, emailBody string) (err error)
@@ -261,6 +262,13 @@ func (a authImplementation) IsOtp() bool {
 
 func (a authImplementation) IsVerificationEnabled() bool {
 	return a.enableVerification
+}
+
+// GetDisablePasswordRestore reports whether the password restore/reset
+// flow is disabled. Accessed through an optional interface so
+// AuthSharedInterface stays stable.
+func (a authImplementation) GetDisablePasswordRestore() bool {
+	return a.disablePasswordRestore
 }
 
 // GetLogger returns the configured structured logger for this Auth instance.

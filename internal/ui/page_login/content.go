@@ -165,8 +165,7 @@ func LoginContentX(enableRegistration bool, urlRegister, urlPasswordRestore stri
 		shared.FieldGroup(shared.OrDefault(opts.PasswordLabel, "Password"), passwordInput),
 		hb.NewHTML(rememberBlock(x, opts.RememberMeLabel)),
 		shared.PrimaryButton("ButtonLogin", "bi-box-arrow-in-right", shared.OrDefault(opts.SubmitLabel, "Sign in"), "loginFormValidate()"),
-		hb.NewDiv().Class("text-center small mt-3").Child(
-			hb.NewHyperlink().Href(urlPasswordRestore).Text(shared.OrDefault(opts.ForgotPasswordLabel, "Forgot password?"))),
+		hb.NewHTML(forgotLink(urlPasswordRestore, opts)),
 		hb.NewHTML(alternativesBlock(x)),
 		hb.NewHTML(shared.LegalLine(legal)),
 	)
@@ -184,6 +183,17 @@ func LoginContentX(enableRegistration bool, urlRegister, urlPasswordRestore stri
 	}
 
 	return container.ToHTML()
+}
+
+// forgotLink renders the "Forgot password?" link, or nothing when the
+// host disabled the restore flow (empty URL).
+func forgotLink(urlPasswordRestore string, opts types.LoginPageOptions) string {
+	if urlPasswordRestore == "" {
+		return ""
+	}
+	return hb.NewDiv().Class("text-center small mt-3").Child(
+		hb.NewHyperlink().Href(urlPasswordRestore).Text(
+			shared.OrDefault(opts.ForgotPasswordLabel, "Forgot password?"))).ToHTML()
 }
 
 // LoginScripts builds the JavaScript for the standard login page.

@@ -12,7 +12,12 @@ type ConfigUsernameAndPassword struct {
 	ConfigImpersonation
 
 	// ===== START: username(email) and password options
-	EnableVerification               bool
+	EnableVerification bool
+	// DisablePasswordRestore turns the password restore/reset flow off
+	// entirely: the pages and API endpoints are not served and the
+	// login page hides the "Forgot password?" link. For hosts with no
+	// mail transport or non-email usernames.
+	DisablePasswordRestore           bool
 	FuncEmailTemplatePasswordRestore func(ctx context.Context, userID string, passwordRestoreLink string, options UserAuthOptions) string // optional
 	FuncEmailTemplateRegisterCode    func(ctx context.Context, userID string, registerLink string, options UserAuthOptions) string        // optional
 	FuncEmailSend                    func(ctx context.Context, userID string, emailSubject string, emailBody string) (err error)

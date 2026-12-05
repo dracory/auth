@@ -48,10 +48,16 @@ func PageLoginWithAPI(w http.ResponseWriter, r *http.Request, a types.AuthShared
 			links.LoginCodeVerify(a.GetEndpoint()),
 		)
 	} else {
+		// Password-restore link is optional — hosts without a mail
+		// transport disable the whole flow; an empty URL hides the link.
+		urlPasswordRestore := ""
+		if dis, ok := a.(interface{ GetDisablePasswordRestore() bool }); !ok || !dis.GetDisablePasswordRestore() {
+			urlPasswordRestore = links.PasswordRestore(a.GetEndpoint())
+		}
 		content = LoginContentX(
 			a.IsRegistrationEnabled(),
 			links.Register(a.GetEndpoint()),
-			links.PasswordRestore(a.GetEndpoint()),
+			urlPasswordRestore,
 			x,
 			pageOpts.Login,
 			legal,

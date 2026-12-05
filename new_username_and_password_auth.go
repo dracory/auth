@@ -21,6 +21,7 @@ func NewUsernameAndPasswordAuth(config types.ConfigUsernameAndPassword) (types.A
 	auth := &authImplementation{}
 	auth.enableRegistration = config.EnableRegistration
 	auth.enableVerification = config.EnableVerification
+	auth.disablePasswordRestore = config.DisablePasswordRestore
 	auth.endpoint = config.Endpoint
 	auth.otp = false
 	auth.urlRedirectOnSuccess = config.UrlRedirectOnSuccess
