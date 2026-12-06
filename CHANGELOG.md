@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Added
-- `authknight.WithEndpoint` allows verification endpoint overrides for legacy or compatible AuthKnight services; `authknight.LegacyWhoEndpoint` identifies the deprecated `/api/who` path.
+- `authknight.WithEndpoint` allows verification endpoint overrides for legacy or compatible AuthKnight services; `authknight.EmbedWhoEndpoint` identifies the embedded-flow compatibility path and `authknight.LegacyWhoEndpoint` identifies the deprecated `/api/who` path.
 - Exported headless post-auth primitives: `auth.PostAuth` runs the
   transport-neutral pipeline (allowlist, find-or-create, registration rules,
   active check, session creation, registration-completion state) without
@@ -70,7 +70,7 @@
   (auto-uppercased), matching `utils.LoginCodeLength`.
 
 ### Changed
-- AuthKnight verification now uses the current documented `GET /api/v1/embed/who?once=...` endpoint instead of deprecated form POST `/api/who`; transport errors redact the once credential because Go URL errors include query strings.
+- AuthKnight verification now uses the canonical flow-neutral form POST `/api/v1/who` endpoint instead of deprecated form POST `/api/who`, keeping the once credential out of URL query logs; transport errors still redact the credential defensively.
 - **Breaking:** registration and password-restore callbacks now receive
   *raw* `first_name`/`last_name` — the APIs no longer apply
   `html.EscapeString` at collection time. Escaping is a presentation

@@ -13,17 +13,20 @@ import (
 
 func TestVerifierVerifyTokenSuccess(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/embed/who" {
+		if r.URL.Path != "/api/v1/who" {
 			t.Fatalf("unexpected path %q", r.URL.Path)
 		}
-		if r.Method != http.MethodGet {
+		if r.Method != http.MethodPost {
 			t.Fatalf("unexpected method %q", r.Method)
 		}
-		if got := r.URL.Query().Get("once"); got != "once-token" {
-			t.Fatalf("unexpected once query %q", got)
+		if got := r.URL.Query().Get("once"); got != "" {
+			t.Fatalf("once must not be sent in query, got %q", got)
 		}
-		if r.ContentLength != 0 {
-			t.Fatalf("unexpected request body length %d", r.ContentLength)
+		if err := r.ParseForm(); err != nil {
+			t.Fatalf("ParseForm: %v", err)
+		}
+		if got := r.PostForm.Get("once"); got != "once-token" {
+			t.Fatalf("unexpected once form value %q", got)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"success","message":"ok","data":{"email":"u@example.com","back_url":"/dash"}}`))
@@ -103,6 +106,21 @@ func TestVerifierVerifyTokenRedactsOnceFromTransportErrors(t *testing.T) {
 	once := "SECRETONCE123"
 	_, err := authknight.NewVerifier(
 		authknight.WithBaseURL("http://127.0.0.1:1"),
+		authknight.WithHTTPTimeout(100*time.Millisecond),
+	).VerifyToken(context.Background(), once)
+	if err == nil {
+		t.Fatal("expected transport error")
+	}
+	if strings.Contains(err.Error(), once) {
+		t.Fatalf("transport error leaks once credential: %v", err)
+	}
+}
+
+func TestVerifierVerifyTokenRedactsOnceFromCustomEndpointURLs(t *testing.T) {
+	once := "SECRETONCE123"
+	_, err := authknight.NewVerifier(
+		authknight.WithBaseURL("http://127.0.0.1:1"),
+		authknight.WithEndpoint("/api/v1/who?once="+once),
 		authknight.WithHTTPTimeout(100*time.Millisecond),
 	).VerifyToken(context.Background(), once)
 	if err == nil {

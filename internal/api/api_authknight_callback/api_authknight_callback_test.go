@@ -27,12 +27,13 @@ type authKnightWhoResponse struct {
 // mockAuthKnightServer creates a test HTTP server that simulates AuthKnight's verification endpoint.
 func mockAuthKnightServer(email string, status string, statusCode int) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
+		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
 
-		once := r.URL.Query().Get("once")
+		_ = r.ParseForm()
+		once := r.PostForm.Get("once")
 		resp := authKnightWhoResponse{
 			Status:  status,
 			Message: "success",

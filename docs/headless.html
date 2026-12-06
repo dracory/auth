@@ -170,7 +170,7 @@ mux.HandleFunc("POST /api/auth/login", func(w http.ResponseWriter, r *http.Reque
 <p>Browser composition converts the same state into <code>{Endpoint}/register</code> through <code>auth.PostAuthWeb</code>. The redirect cannot be bypassed by a user-supplied <code>backURL</code>.</p>
 
 <h2>AuthKnight Once-Token Verifier</h2>
-<p>The <code>authknight</code> package implements <code>types.TokenVerifier</code>. It sends the once token as the documented <code>once</code> query parameter to <code>{baseURL}/api/v1/embed/who</code> and returns a transport-neutral verified identity. Transport errors redact the token before being returned.</p>
+<p>The <code>authknight</code> package implements <code>types.TokenVerifier</code>. It sends the once token as the form-encoded POST body to <code>{baseURL}/api/v1/who</code> and returns a transport-neutral verified identity. Transport errors redact the token before being returned.</p>
 <pre><code class="language-go">verifier := authknight.NewVerifier(
     authknight.WithBaseURL(authknight.DefaultBaseURL),
     authknight.WithHTTPTimeout(10*time.Second),

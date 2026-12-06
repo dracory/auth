@@ -166,7 +166,7 @@ mux.Handle(&quot;/auth/&quot;, http.StripPrefix(&quot;&quot;, mma.Router()))</co
 <h3>Username/password</h3>
 <p><code>POST /auth/api/login</code> → <code>FuncUserLogin(username, password)</code> → post-auth → token + cookie. Recovery via <code>/password-restore</code> + <code>/password-reset</code> (session invalidation built in).</p>
 <h3>AuthKnight</h3>
-<p>Login page redirects to the hosted AuthKnight flow → <code>GET /auth/authknight-callback?once=</code> → verify <code>once</code> with AuthKnight's <code>/api/v1/embed/who</code> → post-auth (existing users) or register-redirect with a verified-email temp key (new users).</p>
+<p>Login page redirects to the hosted AuthKnight flow → <code>GET /auth/authknight-callback?once=</code> → verify <code>once</code> with AuthKnight's <code>/api/v1/who</code> → post-auth (existing users) or register-redirect with a verified-email temp key (new users).</p>
 <h3>Verified-email registration (unified)</h3>
 <p>OTP, magic link, and AuthKnight share one register-first pipeline:</p>
 <pre><code class="language-text">enter email → issue proof (code / link / once) → verify

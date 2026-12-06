@@ -20,8 +20,10 @@ const (
 	DefaultBaseURL = "https://authknight.com"
 	// DefaultHTTPTimeout is the default timeout for verification calls.
 	DefaultHTTPTimeout = 10 * time.Second
-	// WhoEndpoint is AuthKnight's current once-token verification endpoint.
-	WhoEndpoint = "/api/v1/embed/who"
+	// WhoEndpoint is AuthKnight's canonical flow-neutral once-token verification endpoint.
+	WhoEndpoint = "/api/v1/who"
+	// EmbedWhoEndpoint is AuthKnight's embedded-flow compatibility endpoint.
+	EmbedWhoEndpoint = "/api/v1/embed/who"
 	// LegacyWhoEndpoint is AuthKnight's deprecated once-token verification endpoint.
 	LegacyWhoEndpoint = "/api/who"
 )
@@ -102,9 +104,10 @@ type whoResponse struct {
 }
 
 // VerifyToken verifies an AuthKnight once token and returns the verified
-// identity. The token is sent as the documented "once" query parameter to
-// {baseURL}{endpoint}. Transport errors are credential-redacted because Go's
-// url.Error otherwise includes query parameters.
+// identity. The token is sent as a form-encoded POST body field to
+// {baseURL}{endpoint}, keeping it out of URL query logs. Transport errors are
+// still credential-redacted because custom endpoints may contain query data and
+// Go's url.Error includes request URLs.
 func (v *Verifier) VerifyToken(ctx context.Context, onceToken string) (types.VerifiedIdentity, error) {
 	onceToken = strings.TrimSpace(onceToken)
 	if onceToken == "" {
@@ -115,14 +118,14 @@ func (v *Verifier) VerifyToken(ctx context.Context, onceToken string) (types.Ver
 	if err != nil {
 		return types.VerifiedIdentity{}, fmt.Errorf("failed to create authknight request URL: %w", err)
 	}
-	query := verificationURL.Query()
-	query.Set("once", onceToken)
-	verificationURL.RawQuery = query.Encode()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, verificationURL.String(), nil)
+	form := url.Values{}
+	form.Set("once", onceToken)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, verificationURL.String(), strings.NewReader(form.Encode()))
 	if err != nil {
 		return types.VerifiedIdentity{}, fmt.Errorf("failed to create authknight request: %w", err)
 	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	resp, err := v.httpClient.Do(req)
 	if err != nil {

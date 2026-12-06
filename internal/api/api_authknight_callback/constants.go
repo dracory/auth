@@ -7,6 +7,5 @@ const (
 	DefaultTempKeyExpiration = 1 * time.Hour
 	TokenGamma               = "BCDFGHJKLMNPQRSTVXYZ"
 	TokenLength              = 32
-	AuthKnightWhoEndpoint    = "/api/v1/embed/who"
 	AuthKnightDefaultBaseURL = "https://authknight.com"
 )
