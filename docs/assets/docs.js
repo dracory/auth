@@ -70,6 +70,7 @@
       pages: [
         ['index.html', 'Home'],
         ['overview.html', 'Overview'],
+        ['headless.html', 'Headless/API'],
       ],
     },
     {

@@ -40,9 +40,7 @@ func CheckRateLimit(
 			if hooks != nil {
 				hooks.RecordRateLimitHit(endpoint, ip)
 			}
-			w.WriteHeader(http.StatusTooManyRequests)
-			w.Header().Set("Retry-After", fmt.Sprintf("%.0f", retryAfter.Seconds()))
-			api.Respond(w, r, api.Error(types.MsgTooManyRequests))
+			WriteRateLimitResponse(w, r, retryAfter)
 			return false
 		}
 		return true
@@ -59,13 +57,25 @@ func CheckRateLimit(
 		if hooks != nil {
 			hooks.RecordRateLimitHit(endpoint, ip)
 		}
-		w.WriteHeader(http.StatusTooManyRequests)
-		w.Header().Set("Retry-After", fmt.Sprintf("%.0f", result.RetryAfter.Seconds()))
-		api.Respond(w, r, api.Error(types.MsgTooManyRequests))
+		WriteRateLimitResponse(w, r, result.RetryAfter)
 		return false
 	}
 
 	return true
+}
+
+// WriteRateLimitResponse writes the standard 429 JSON response. Headers are
+// set before WriteHeader; Go freezes the response header map once WriteHeader
+// is called, so ordering here is security-relevant rather than cosmetic.
+func WriteRateLimitResponse(w http.ResponseWriter, r *http.Request, retryAfter time.Duration) {
+	seconds := retryAfter.Seconds()
+	if seconds < 1 {
+		seconds = 1
+	}
+	w.Header().Set("Retry-After", fmt.Sprintf("%.0f", seconds))
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusTooManyRequests)
+	api.Respond(w, r, api.Error(types.MsgTooManyRequests))
 }
 
 // GetClientIP returns the client IP for rate limiting.

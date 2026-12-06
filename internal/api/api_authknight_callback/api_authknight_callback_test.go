@@ -15,6 +15,15 @@ import (
 	"github.com/dracory/auth/types"
 )
 
+type authKnightWhoResponse struct {
+	Status  string `json:"status"`
+	Message string `json:"message"`
+	Data    struct {
+		Email   string `json:"email"`
+		BackURL string `json:"back_url"`
+	} `json:"data"`
+}
+
 // mockAuthKnightServer creates a test HTTP server that simulates AuthKnight's /api/who endpoint.
 func mockAuthKnightServer(email string, status string, statusCode int) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

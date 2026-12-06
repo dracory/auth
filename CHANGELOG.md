@@ -3,6 +3,21 @@
 ## Unreleased
 
 ### Added
+- Exported headless post-auth primitives: `auth.PostAuth` runs the
+  transport-neutral pipeline (allowlist, find-or-create, registration rules,
+  active check, session creation, registration-completion state) without
+  cookies, redirects, or remember-me side effects; `auth.PostAuthWeb` exposes
+  the browser/web wrapper built on the same policy pipeline.
+- `types.PostAuthResult.NeedsRegistration`, stable `types.PostAuthStage`
+  values, and `types.PostAuthError`/`types.PostAuthErrorStage` let API
+  consumers map failures without parsing or exposing internal error details.
+- `types.TokenVerifier`/`types.VerifiedIdentity` and the exported
+  `authknight` verifier package implement the AuthKnight `once`→email wire
+  protocol for application-owned JSON login endpoints.
+- `middlewares.RateLimitMiddleware` and
+  `middlewares.RateLimitMiddlewareWithOptions` export endpoint/IP throttling
+  for application-owned auth endpoints, including observability and trusted
+  proxy IP-resolution hooks.
 - Remember-me wired end-to-end: `SetRememberMeEnabled`/`SetRememberMeDays`/
   `GetSecureCookies` on the implementation populate `core.PostAuthDeps`
   (previously never set, so `PostAuthHooks.IssueRememberSession` could not
@@ -33,6 +48,12 @@
   framing — `X-Frame-Options`/CSP `frame-ancestors` apply).
 
 ### Fixed
+- Rate-limit rejection responses now set `Retry-After` and the JSON content
+  type before writing HTTP 429. Previously those headers were written after
+  the status and were silently dropped.
+- `UseCookies=false` is now honored consistently by post-auth pipeline
+  password, OTP/magiclink, and AuthKnight flows: neither the auth-cookie hook
+  nor remember-me session issuance runs for token-only hosts.
 - `altAuthImpl` (the multi-method alternatives decorator) hid the wrapped
   impl's capability interfaces, so `AuthPasswordInterface` assertions in
   `ApiLoginWithAuth`/`ApiPasswordRestoreWithAuth`/`ApiRegisterWithAuth`

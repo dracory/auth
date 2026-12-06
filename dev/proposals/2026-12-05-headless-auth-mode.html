@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Proposal: Headless Auth Mode — dracory/auth</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+ html{font-size:112.5%}
+ body{padding-top:4.5rem;font-size:1.125rem}
+ .doc{max-width:1040px;margin:0 auto}
+ pre{background:var(--bs-tertiary-bg);padding:1rem;border-radius:.375rem;overflow-x:auto;font-size:1rem}
+ code{font-size:1em}
+ table{font-size:1.05rem}
+ .navbar-brand{font-weight:700}
+ h2{margin-top:2.5rem;border-bottom:1px solid var(--bs-border-color);padding-bottom:.4rem}
+ h3{margin-top:1.6rem}
+</style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-md fixed-top border-bottom bg-body-tertiary">
+ <div class="container-fluid px-3">
+  <a class="navbar-brand" href="#">dracory/auth — proposal</a>
+  <div class="d-flex align-items-center gap-2">
+   <div class="btn-group btn-group-sm" role="group">
+    <button type="button" class="btn btn-outline-secondary" id="modeLight" title="Light">&#9728;</button>
+    <button type="button" class="btn btn-outline-secondary" id="modeDark" title="Dark">&#9790;</button>
+   </div>
+  </div>
+ </div>
+</nav>
+
+<div class="doc">
+
+<div class="card mb-4">
+ <div class="card-body">
+  <h1 class="card-title h3 mb-3">Headless Auth Mode — First-Class Support for Non-Browser and Static-SPA Consumers</h1>
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+   <span class="badge text-bg-success">Status: Approved</span>
+   <span class="badge text-bg-light border">Date: 2026-12-05</span>
+   <span class="badge text-bg-light border">Scope: <code>internal/core</code>, <code>internal/api</code>, <code>authknight</code>, <code>middlewares</code>, <code>types</code></span>
+   <span class="badge text-bg-light border">Consumer: SwiftAI (<code>/api/*</code> Bearer-token contract)</span>
+  </div>
+ </div>
+</div>
+
+<div class="alert alert-info mb-4" role="alert">
+ <strong>Context:</strong> SwiftAI is the first confirmed consumer that wants the
+ package's post-auth pipeline (allowlist → find-or-create → register rules →
+ active check → session → registration gate) <em>without</em> the package's
+ cookie/redirect page flows — issuing opaque Bearer tokens to a standalone
+ static frontend instead. Today this is possible only by reimplementing
+ <code>internal/core.PostAuth</code>, which has already drifted from the
+ package (missing <code>RegisterRules</code> and the
+ <code>RegistrationComplete</code> gate). This proposal asks the package to
+ export the missing pieces rather than have every consumer fork the pipeline.
+</div>
+
+<h2>Motivation</h2>
+
+<p>The package has several headless building blocks, but support is incomplete and partly inconsistent:</p>
+<ul>
+ <li><code>Method.AjaxHandler()</code> returns JSON <code>{token, redirect}</code>
+ for OTP/password/magiclink. Password handles <code>UseCookies=false</code>
+ deliberately; the other flows must be verified and made consistent.</li>
+ <li><code>utils.AuthTokenRetrieve</code> reads <code>Authorization: Bearer</code>.</li>
+ <li><code>middlewares.ApiAuthOrErrorMiddleware</code> returns JSON 401 and puts
+ the userID into context.</li>
+ <li>Custom <code>PageHandler</code> per method and selective
+ <code>ExtraRoutes</code> mounting are supported.</li>
+</ul>
+
+<p>What is <strong>not</strong> exported or headless-shaped:</p>
+<ol>
+ <li><code>internal/core.PostAuth</code> — the complete post-auth pipeline
+ returning <code>PostAuthResult{UserID, Token, Redirect, Session}</code> — is
+ internal. Consumers reimplement a subset and silently drift (SwiftAI's copy
+ misses <code>RegisterRules</code> and <code>RegistrationComplete</code>).</li>
+ <li>No exported provider-token verifier. The AuthKnight <code>once</code>→email
+ exchange lives inside <code>internal/api/api_authknight_callback</code>;
+ consumers write their own HTTP client duplicating the wire protocol.</li>
+ <li>The AuthKnight callback is browser-shaped (sets cookie, redirects). There
+ is no JSON variant returning <code>{token, email, userID}</code>.</li>
+ <li><code>PostAuthResult.Redirect</code> is web-shaped (e.g.
+ <code>/auth/register</code>); headless consumers need the underlying
+ "registration incomplete" signal, not a URL.</li>
+ <li>No exported rate-limit middleware for custom headless routes (the package
+ mux has internal throttling; apps mounting their own endpoints cannot reuse
+ it).</li>
+ <li>Token semantics are implicit: the issued token <em>is</em> the session
+ key, so API-token lifetime equals session TTL. There is no documented
+ contract for token-only consumers (no per-token revocation;
+ <code>FuncUserLogout</code> deletes by userID and kills all sessions).</li>
+</ol>
+
+<h2>Design</h2>
+
+<h3>1. Export the post-auth pipeline</h3>
+
+<p>Expose the existing pipeline as a public function (names illustrative):</p>
+<pre>type PostAuthResult struct {
+    UserID     string
+    Token      string   // session key / bearer token
+    Session    SessionInterface
+    Redirect   string   // populated only for browser flows
+    NeedsRegistration bool // machine-readable registration-incomplete signal
+}
+
+func PostAuth(ctx context.Context, hooks PostAuthHooks, identity VerifiedIdentity,
+    opts ...PostAuthOption) (*PostAuthResult, error)</pre>
+
+<p><code>PostAuthOption</code> includes <code>WithCookies(bool)</code> and
+<code>Headless()</code> (no cookie write, no redirect computation). The internal
+pipeline becomes a thin wrapper over this exported function — zero behavior
+change for existing consumers.</p>
+
+
+<p>The public API separates the pure headless policy pipeline from the
+browser/web wrapper. The pure headless function never writes cookies, never
+computes redirects, and never issues remember-me sessions. The web wrapper
+preserves existing browser behavior and supports cookie suppression for
+token-oriented AJAX/SPA callers. Pipeline errors expose machine-inspectable
+stages while preserving the existing user-facing error strings.</p>
+
+<h3>2. Export provider-token verifiers</h3>
+
+<p>Extract the AuthKnight <code>once</code>→email exchange into an exported
+verifier, e.g. <code>authknight.VerifyOnce(ctx, onceToken) (email string, err error)</code>,
+implemented against an interface so apps can supply their own provider:
+<code>type TokenVerifier interface { Verify(ctx, token string) (VerifiedIdentity, error) }</code>.
+OTP/magiclink already expose their verify step via <code>AjaxHandler</code>; this
+gives AuthKnight parity.</p>
+
+<h3>3. Document (not necessarily implement) the headless contract</h3>
+
+<p>A "Headless mode" section in the docs covering: <code>UseCookies=false</code>,
+Bearer transport via <code>AuthTokenRetrieve</code>,
+<code>ApiAuthOrErrorMiddleware</code>, composing exported PostAuth + verifier to
+build a JSON callback, and the token= session-key lifetime caveat.</p>
+
+<h3>4. Export the rate limiter</h3>
+
+<p>Export the internal per-IP/per-account throttle as middleware so apps mounting
+their own auth endpoints get the same protection the package mux applies. This
+is in scope for v1. The exported implementation must set <code>Retry-After</code>
+and JSON headers before writing the 429 status.</p>
+
+<h2>Relationship to other proposals</h2>
+
+<ul>
+ <li><code>2026-11-15-token-service-bearer-api-tokens</code> — flagged "possibly
+ not needed" pending a real Bearer consumer. SwiftAI is now that consumer, but
+ its need is narrower: opaque session-key bearer tokens, not
+ access/refresh JWT pairs. This proposal does <strong>not</strong> pre-empt the
+ token service; if/when that lands, headless PostAuth can issue its access
+token instead of the session key behind the same option.</li>
+ <li><code>005-add-session-lifecycle-controls</code> (pending task) — directly
+ relevant: API-token lifetime is bound to session TTL, so lifecycle controls
+ give headless consumers sane token expiry semantics.</li>
+</ul>
+
+<h2>Security</h2>
+
+<ul>
+ <li>Exporting PostAuth does not widen the attack surface — it is the same
+ code already reachable via the mux; it only removes the need for divergent
+ reimplementations (which is itself a security risk: SwiftAI's copy skipped
+ the registration-complete gate).</li>
+ <li>Headless mode must never emit cookies or HTML redirects; JSON errors only.</li>
+ <li>Rate limiting on custom endpoints remains the app's responsibility unless
+ proposal item 4 lands.</li>
+</ul>
+
+<h2>Out of Scope (v1)</h2>
+
+<ul>
+ <li>Access/refresh JWT token service (see 2026-11-15 proposal)</li>
+ <li>Per-token revocation / token listing APIs</li>
+ <li>Changing the default cookie/redirect behavior of any existing method</li>
+</ul>
+
+</div>
+
+<script>
+(function(){
+  var root=document.documentElement;
+  function set(m){root.setAttribute('data-bs-theme',m);try{localStorage.setItem('theme',m)}catch(e){}}
+  document.getElementById('modeLight').onclick=function(){set('light')};
+  document.getElementById('modeDark').onclick=function(){set('dark')};
+  try{var s=localStorage.getItem('theme');if(s)set(s)}catch(e){}
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

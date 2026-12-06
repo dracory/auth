@@ -41,6 +41,11 @@
   - RESTful design
   - Comprehensive error handling
 
+- 🧩 **Headless/API Composition**
+  - Exported transport-neutral post-auth pipeline with machine-readable registration state
+  - Exported AuthKnight once-token verifier behind a small provider interface
+  - Exported rate-limit middleware for application-owned auth endpoints
+
 - 🛡️ **Authentication Middleware**
   - `WebAuthOrRedirectMiddleware` - For web pages
   - `ApiAuthOrErrorMiddleware` - For API routes

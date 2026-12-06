@@ -2,30 +2,19 @@ package api_authknight_callback
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/dracory/auth/authknight"
 	"github.com/dracory/auth/internal/core"
 	"github.com/dracory/auth/types"
 	"github.com/dracory/req"
 	"github.com/dracory/str"
 )
-
-// authKnightWhoResponse represents the response from AuthKnight's /api/who endpoint.
-type authKnightWhoResponse struct {
-	Status  string `json:"status"`
-	Message string `json:"message"`
-	Data    struct {
-		Email   string `json:"email"`
-		BackURL string `json:"back_url"`
-	} `json:"data"`
-}
 
 // ApiAuthKnightCallback handles the AuthKnight callback redirect.
 // It extracts the "once" parameter, verifies it with AuthKnight's API,
@@ -153,7 +142,7 @@ func ApiAuthKnightCallbackWithAuth(w http.ResponseWriter, r *http.Request, a typ
 		if hooks.EmailAllowed != nil || hooks.UserFindByEmailOrCreate != nil ||
 			hooks.UserIsActive != nil || hooks.SessionCreate != nil ||
 			hooks.SetAuthCookie != nil || hooks.RedirectURL != nil ||
-			hooks.RegisterRules != nil {
+			hooks.RegisterRules != nil || hooks.RegistrationComplete != nil {
 			apiAuthKnightCallbackPostAuth(w, r, a, hooks)
 			return
 		}
@@ -209,11 +198,24 @@ func apiAuthKnightCallbackPostAuth(w http.ResponseWriter, r *http.Request, a typ
 		return
 	}
 
+	// Honor UseCookies=false for token-only/API hosts in the post-auth path,
+	// matching the password-flow behavior. The legacy AuthKnight path already
+	// gates cookie writing on UseCookies; the pipeline path must do the same.
+	if !a.GetUseCookies() {
+		hooks.SetAuthCookie = nil
+		hooks.IssueRememberSession = nil
+	}
+
 	deps := core.PostAuthDeps{
 		Hooks:    hooks,
 		Endpoint: a.GetEndpoint(),
 		Options:  types.UserAuthOptions{UserIp: req.GetIP(r), UserAgent: r.UserAgent()},
 		Logger:   logger,
+		AuthCookieSet: func(w http.ResponseWriter, r *http.Request, token string) {
+			if a.GetUseCookies() {
+				a.SetAuthCookie(w, r, token)
+			}
+		},
 	}
 	if g, ok := any(a).(interface{ GetRememberMeEnabled() bool }); ok {
 		deps.RememberMeEnabled = g.GetRememberMeEnabled()
@@ -243,45 +245,15 @@ func apiAuthKnightCallbackPostAuth(w http.ResponseWriter, r *http.Request, a typ
 	http.Redirect(w, r, redirect, http.StatusTemporaryRedirect)
 }
 
-// verifyOnceToken calls AuthKnight's /api/who endpoint to verify the once token
-// and returns the validated email.
+// verifyOnceToken verifies the once token through the exported AuthKnight
+// verifier and returns the validated email.
 func verifyOnceToken(ctx context.Context, baseURL, onceToken string, timeout time.Duration) (string, error) {
-	whoURL := baseURL + AuthKnightWhoEndpoint
-
-	form := url.Values{}
-	form.Set("once", onceToken)
-
-	httpReq, errReq := http.NewRequestWithContext(ctx, http.MethodPost, whoURL, strings.NewReader(form.Encode()))
-	if errReq != nil {
-		return "", fmt.Errorf("failed to create request: %w", errReq)
+	identity, err := authknight.NewVerifier(
+		authknight.WithBaseURL(baseURL),
+		authknight.WithHTTPTimeout(timeout),
+	).VerifyToken(ctx, onceToken)
+	if err != nil {
+		return "", err
 	}
-	httpReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
-	client := &http.Client{Timeout: timeout}
-
-	resp, errDo := client.Do(httpReq)
-	if errDo != nil {
-		return "", fmt.Errorf("authknight API call failed: %w", errDo)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("authknight API returned status %d", resp.StatusCode)
-	}
-
-	body, errRead := io.ReadAll(resp.Body)
-	if errRead != nil {
-		return "", fmt.Errorf("failed to read response body: %w", errRead)
-	}
-
-	var whoResp authKnightWhoResponse
-	if errJSON := json.Unmarshal(body, &whoResp); errJSON != nil {
-		return "", fmt.Errorf("failed to parse response: %w", errJSON)
-	}
-
-	if whoResp.Status != "success" {
-		return "", fmt.Errorf("authknight verification failed: status=%s message=%s", whoResp.Status, whoResp.Message)
-	}
-
-	return whoResp.Data.Email, nil
+	return identity.Email, nil
 }

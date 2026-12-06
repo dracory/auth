@@ -63,6 +63,10 @@ func (a authImplementation) authenticateViaUsername(w http.ResponseWriter, r *ht
 		hooks.SessionCreate != nil || hooks.SetAuthCookie != nil ||
 		hooks.RedirectURL != nil || hooks.RegisterRules != nil ||
 		hooks.RegistrationComplete != nil {
+		if !a.GetUseCookies() {
+			hooks.SetAuthCookie = nil
+			hooks.IssueRememberSession = nil
+		}
 		result, err := core.PostAuth(r.Context(), w, r, username, "", core.PostAuthDeps{
 			Hooks:              hooks,
 			Endpoint:           a.GetEndpoint(),
@@ -72,6 +76,11 @@ func (a authImplementation) authenticateViaUsername(w http.ResponseWriter, r *ht
 			RememberMeDays:     a.GetRememberMeDays(),
 			RememberCookieName: a.GetRememberCookieName(),
 			SecureCookies:      a.GetSecureCookies(),
+			AuthCookieSet: func(w http.ResponseWriter, r *http.Request, token string) {
+				if a.GetUseCookies() {
+					a.SetAuthCookie(w, r, token)
+				}
+			},
 		})
 		if err != nil {
 			api.Respond(w, r, api.Error(err.Error()))
