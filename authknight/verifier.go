@@ -20,14 +20,17 @@ const (
 	DefaultBaseURL = "https://authknight.com"
 	// DefaultHTTPTimeout is the default timeout for verification calls.
 	DefaultHTTPTimeout = 10 * time.Second
-	// WhoEndpoint is AuthKnight's once-token verification endpoint.
-	WhoEndpoint = "/api/who"
+	// WhoEndpoint is AuthKnight's current once-token verification endpoint.
+	WhoEndpoint = "/api/v1/embed/who"
+	// LegacyWhoEndpoint is AuthKnight's deprecated once-token verification endpoint.
+	LegacyWhoEndpoint = "/api/who"
 )
 
-// Verifier verifies AuthKnight once tokens through AuthKnight's /api/who
+// Verifier verifies AuthKnight once tokens through AuthKnight's verification
 // endpoint. It implements types.TokenVerifier.
 type Verifier struct {
 	baseURL    string
+	endpoint   string
 	timeout    time.Duration
 	httpClient *http.Client
 }
@@ -39,6 +42,13 @@ type Option func(*Verifier)
 // useful for tests and compatible self-hosted services.
 func WithBaseURL(baseURL string) Option {
 	return func(v *Verifier) { v.baseURL = strings.TrimRight(baseURL, "/") }
+}
+
+// WithEndpoint overrides the verification endpoint path. It is primarily
+// useful for tests, legacy AuthKnight-compatible services, or deployments
+// that intentionally expose a different verification route.
+func WithEndpoint(endpoint string) Option {
+	return func(v *Verifier) { v.endpoint = endpoint }
 }
 
 // WithHTTPTimeout overrides the verification request timeout.
@@ -55,8 +65,9 @@ func WithHTTPClient(client *http.Client) Option {
 // NewVerifier creates an AuthKnight once-token verifier.
 func NewVerifier(options ...Option) *Verifier {
 	v := &Verifier{
-		baseURL: DefaultBaseURL,
-		timeout: DefaultHTTPTimeout,
+		baseURL:  DefaultBaseURL,
+		endpoint: WhoEndpoint,
+		timeout:  DefaultHTTPTimeout,
 	}
 	for _, option := range options {
 		if option != nil {
@@ -65,6 +76,12 @@ func NewVerifier(options ...Option) *Verifier {
 	}
 	if v.baseURL == "" {
 		v.baseURL = DefaultBaseURL
+	}
+	if strings.TrimSpace(v.endpoint) == "" {
+		v.endpoint = WhoEndpoint
+	}
+	if !strings.HasPrefix(v.endpoint, "/") {
+		v.endpoint = "/" + v.endpoint
 	}
 	if v.timeout <= 0 {
 		v.timeout = DefaultHTTPTimeout
@@ -85,25 +102,31 @@ type whoResponse struct {
 }
 
 // VerifyToken verifies an AuthKnight once token and returns the verified
-// identity. The token is sent form-encoded to {baseURL}/api/who, matching
-// AuthKnight's wire protocol.
+// identity. The token is sent as the documented "once" query parameter to
+// {baseURL}{endpoint}. Transport errors are credential-redacted because Go's
+// url.Error otherwise includes query parameters.
 func (v *Verifier) VerifyToken(ctx context.Context, onceToken string) (types.VerifiedIdentity, error) {
-	if strings.TrimSpace(onceToken) == "" {
+	onceToken = strings.TrimSpace(onceToken)
+	if onceToken == "" {
 		return types.VerifiedIdentity{}, fmt.Errorf("once token is required")
 	}
 
-	form := url.Values{}
-	form.Set("once", onceToken)
+	verificationURL, err := url.Parse(v.baseURL + v.endpoint)
+	if err != nil {
+		return types.VerifiedIdentity{}, fmt.Errorf("failed to create authknight request URL: %w", err)
+	}
+	query := verificationURL.Query()
+	query.Set("once", onceToken)
+	verificationURL.RawQuery = query.Encode()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, v.baseURL+WhoEndpoint, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, verificationURL.String(), nil)
 	if err != nil {
 		return types.VerifiedIdentity{}, fmt.Errorf("failed to create authknight request: %w", err)
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	resp, err := v.httpClient.Do(req)
 	if err != nil {
-		return types.VerifiedIdentity{}, fmt.Errorf("authknight API call failed: %w", err)
+		return types.VerifiedIdentity{}, fmt.Errorf("authknight API call failed: %s", redactOnceFromError(err, onceToken))
 	}
 	defer resp.Body.Close()
 
@@ -141,3 +164,21 @@ func VerifyOnce(ctx context.Context, onceToken string, options ...Option) (types
 }
 
 var _ types.TokenVerifier = (*Verifier)(nil)
+
+// redactOnceFromError removes the once credential from transport error text.
+// Go's url.Error includes the request URL, including query parameters. The
+// token is normally alphanumeric, but both raw and escaped forms are redacted
+// so the verifier remains safe for compatible providers with broader token
+// alphabets.
+func redactOnceFromError(err error, onceToken string) string {
+	if err == nil {
+		return ""
+	}
+	message := err.Error()
+	for _, secret := range []string{onceToken, url.QueryEscape(onceToken)} {
+		if secret != "" {
+			message = strings.ReplaceAll(message, secret, "[redacted]")
+		}
+	}
+	return message
+}
