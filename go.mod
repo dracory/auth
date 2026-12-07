@@ -10,7 +10,7 @@ require (
 	github.com/dracory/req v0.1.0
 	github.com/dracory/rule v0.8.0
 	github.com/dracory/str v0.19.0
-	golang.org/x/crypto v0.58.0
+	golang.org/x/crypto v0.60.0
 )
 
 require (
@@ -22,11 +22,11 @@ require (
 	github.com/gobwas/ws v1.4.0 // indirect
 	github.com/rogpeppe/go-internal v1.15.0 // indirect
 	github.com/spf13/cast v1.10.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 )
 
 require (
 	github.com/jordan-wright/email v4.0.1-0.20210109023952-943e75fe5223+incompatible
-	golang.org/x/net v0.62.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
+	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 )
