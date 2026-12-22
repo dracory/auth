@@ -20,7 +20,7 @@ type mockAuthSharedForAPI struct {
 
 func (m *mockAuthSharedForAPI) Router() *http.ServeMux      { return http.NewServeMux() }
 func (m *mockAuthSharedForAPI) IsRegistrationEnabled() bool { return false }
-func (m *mockAuthSharedForAPI) IsOtp() bool        { return false }
+func (m *mockAuthSharedForAPI) IsOtp() bool                 { return false }
 func (m *mockAuthSharedForAPI) IsVerificationEnabled() bool { return false }
 func (m *mockAuthSharedForAPI) WebAuthOrRedirectMiddleware(next http.Handler) http.Handler {
 	return next
@@ -181,6 +181,13 @@ func TestApiAuthOrErrorMiddleware_NoToken(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected status 401, got %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("expected Content-Type application/json, got %q", ct)
+	}
+
 	body := rec.Body.String()
 	if !strings.Contains(body, "unauthenticated") {
 		t.Fatalf("expected response body to contain 'unauthenticated', got %q", body)
@@ -204,6 +211,13 @@ func TestApiAuthOrErrorMiddleware_FindByAuthTokenError(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected status 401, got %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("expected Content-Type application/json, got %q", ct)
+	}
+
 	body := rec.Body.String()
 	if !strings.Contains(body, "unauthenticated") {
 		t.Fatalf("expected response body to contain 'unauthenticated', got %q", body)
@@ -226,6 +240,13 @@ func TestApiAuthOrErrorMiddleware_EmptyUserID(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: types.CookieName, Value: "some-token"})
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected status 401, got %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("expected Content-Type application/json, got %q", ct)
+	}
 
 	body := rec.Body.String()
 	if !strings.Contains(body, "unauthenticated") {

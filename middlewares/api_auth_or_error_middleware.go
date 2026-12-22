@@ -13,14 +13,14 @@ import (
 // ApiAuthOrErrorMiddleware checks that an authentication token
 // exists, and then finds the userID based on it. On success appends
 // the user ID to the context. On failure it will return an
-// unauthenticated JSON response.
+// unauthenticated JSON response with HTTP 401.
 func ApiAuthOrErrorMiddleware(next http.Handler, a types.AuthSharedInterface) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 
 		authToken := utils.AuthTokenRetrieveWithName(r, a.GetUseCookies(), a.GetCookieName())
 
 		if authToken == "" {
-			api.Respond(w, r, api.Unauthenticated("auth token is required"))
+			writeUnauthenticatedResponse(w, r, "auth token is required")
 			return
 		}
 
@@ -30,16 +30,26 @@ func ApiAuthOrErrorMiddleware(next http.Handler, a types.AuthSharedInterface) ht
 		})
 
 		if err != nil {
-			api.Respond(w, r, api.Unauthenticated("auth token is required"))
+			writeUnauthenticatedResponse(w, r, "auth token is required")
 			return
 		}
 
 		if userID == "" {
-			api.Respond(w, r, api.Unauthenticated("user id is required"))
+			writeUnauthenticatedResponse(w, r, "user id is required")
 			return
 		}
 
 		ctx := context.WithValue(r.Context(), types.AuthenticatedUserID{}, userID)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// writeUnauthenticatedResponse writes the standard unauthenticated JSON
+// envelope with HTTP 401. The Content-Type header is set before
+// WriteHeader; Go freezes the response header map once WriteHeader is
+// called, so ordering here is security-relevant rather than cosmetic.
+func writeUnauthenticatedResponse(w http.ResponseWriter, r *http.Request, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusUnauthorized)
+	api.Respond(w, r, api.Unauthenticated(message))
 }

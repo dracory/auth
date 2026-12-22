@@ -49,6 +49,10 @@
   framing — `X-Frame-Options`/CSP `frame-ancestors` apply).
 
 ### Fixed
+- `middlewares.ApiAuthOrErrorMiddleware` rejection responses are now sent
+  with HTTP 401 instead of an implicit HTTP 200. The JSON error envelope is
+  unchanged; clients, caches, and security monitoring key off status codes,
+  so unauthenticated API requests must not look like successes.
 - Rate-limit rejection responses now set `Retry-After` and the JSON content
   type before writing HTTP 429. Previously those headers were written after
   the status and were silently dropped.

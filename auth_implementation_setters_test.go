@@ -302,6 +302,9 @@ func TestMiddlewares(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	a.ApiAuthOrErrorMiddleware(next).ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected status 401, got %d", rec.Code)
+	}
 	if !strings.Contains(rec.Body.String(), "auth token is required") {
 		t.Fatalf("expected unauthenticated error payload, got %q", rec.Body.String())
 	}
